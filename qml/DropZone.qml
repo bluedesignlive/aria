@@ -14,6 +14,12 @@ Item {
     property bool _hovering: dropArea.containsDrag
     property var _lastPlayed: recentFiles.length > 0 ? recentFiles[0] : null
     property var _olderRecents: recentFiles.length > 1 ? recentFiles.slice(1) : []
+    property int _tick: 0
+
+    Timer {
+        interval: 60000; running: true; repeat: true
+        onTriggered: root._tick++
+    }
 
     readonly property string _greeting: {
         var h = new Date().getHours()
@@ -115,12 +121,10 @@ Item {
                 spacing: 12
                 Button {
                     text: "Browse Files"; variant: "filled"; size: "medium"
-                    showIcon: true; icon: "audio_file"
                     onClicked: root.clicked()
                 }
                 Button {
                     text: "Open Folder"; variant: "tonal"; size: "medium"
-                    showIcon: true; icon: "folder_open"
                     onClicked: root.folderClicked()
                 }
             }
@@ -139,77 +143,111 @@ Item {
                     color: colors.onSurfaceVariant; leftPadding: 4
                 }
 
-                Rectangle {
-                    width: parent.width; height: 68; radius: 16
-                    color: clMouse.containsMouse ? colors.surfaceContainerHigh
-                                                : colors.surfaceContainerHighest
+                Item {
+                    width: parent.width; height: 130
 
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12; anchors.rightMargin: 16
-                        spacing: 14
+                    Rectangle {
+                        id: clCard
+                        anchors.fill: parent; radius: 20
+                        color: colors.surfaceContainerHighest
+                        scale: clMouse.containsMouse ? 1.02 : 1.0
+                        transformOrigin: Item.Center
 
-                        Rectangle {
-                            width: 46; height: 46; radius: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: clThumb.visible ? "transparent" : colors.surfaceContainerHigh
-                            clip: true; layer.enabled: clThumb.visible
-
-                            Image {
-                                id: clThumb; anchors.fill: parent
-                                source: root._lastPlayed
-                                    ? "image://thumbnail/" + encodeURIComponent(root._lastPlayed.path)
-                                    : ""
-                                sourceSize: Qt.size(92, 92)
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true; cache: true
-                                visible: status === Image.Ready && implicitWidth > 1
-                            }
-                            Text {
-                                anchors.centerIn: parent; text: "\uE405"
-                                font.family: ChiTheme.iconFamily; font.pixelSize: 22
-                                color: colors.onSurfaceVariant; opacity: 0.5
-                                visible: !clThumb.visible
-                            }
+                        Behavior on scale {
+                            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                         }
 
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 110; spacing: 3
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 16
 
-                            Text {
-                                width: parent.width
-                                text: root._lastPlayed ? root._lastPlayed.name : ""
-                                font.family: ChiTheme.fontFamily
-                                font.pixelSize: 14; font.weight: Font.Medium
-                                color: colors.onSurface; elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: {
-                                    if (!root._lastPlayed) return ""
-                                    var f = _folderFromPath(root._lastPlayed.path)
-                                    var t = _relativeTime(root._lastPlayed.timestamp)
-                                    return f + (t ? " · " + t : "")
+                            Rectangle {
+                                width: 102; height: 102; radius: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: clThumb.visible ? "transparent" : colors.surfaceContainerHigh
+                                clip: true; layer.enabled: clThumb.visible
+
+                                Image {
+                                    id: clThumb; anchors.fill: parent
+                                    source: root._lastPlayed
+                                        ? "image://thumbnail/" + encodeURIComponent(root._lastPlayed.path)
+                                        : ""
+                                    sourceSize: Qt.size(204, 204)
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true; cache: true
+                                    visible: status === Image.Ready && implicitWidth > 1
                                 }
-                                font.family: ChiTheme.fontFamily; font.pixelSize: 12
-                                color: colors.onSurfaceVariant; elide: Text.ElideRight
+                                Text {
+                                    anchors.centerIn: parent; text: "\uE405"
+                                    font.family: ChiTheme.iconFamily; font.pixelSize: 36
+                                    color: colors.onSurfaceVariant; opacity: 0.4
+                                    visible: !clThumb.visible
+                                }
+                            }
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 132
+                                spacing: 4
+
+                                // Row 1: Title
+                                Text {
+                                    width: parent.width
+                                    text: root._lastPlayed ? root._lastPlayed.name : ""
+                                    font.family: ChiTheme.fontFamily
+                                    font.pixelSize: 16; font.weight: Font.Medium
+                                    color: colors.onSurface
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 2
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                // Row 2: Artist · time
+                                Text {
+                                    width: parent.width
+                                    text: {
+                                        var _t = root._tick
+                                        if (!root._lastPlayed) return ""
+                                        var parts = []
+                                        var artist = root._lastPlayed.artist || ""
+                                        if (artist) parts.push(artist)
+                                        var t = _relativeTime(root._lastPlayed.timestamp)
+                                        if (t) parts.push(t)
+                                        return parts.join("  ·  ")
+                                    }
+                                    font.family: ChiTheme.fontFamily; font.pixelSize: 13
+                                    color: colors.onSurfaceVariant
+                                    elide: Text.ElideRight
+                                }
+
+                                Item { width: 1; height: 2 }
+
+                                // Row 3: Resume
+                                Row {
+                                    spacing: 5
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "\uE037"
+                                        font.family: ChiTheme.iconFamily
+                                        font.pixelSize: 20; color: colors.primary
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Resume"
+                                        font.family: ChiTheme.fontFamily
+                                        font.pixelSize: 13; font.weight: Font.Medium
+                                        color: colors.primary
+                                    }
+                                }
                             }
                         }
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "\uE037"; font.family: ChiTheme.iconFamily
-                            font.pixelSize: 30; color: colors.primary
-                            opacity: clMouse.containsMouse ? 1 : 0.6
-                            Behavior on opacity { NumberAnimation { duration: 120 } }
+                        MouseArea {
+                            id: clMouse; anchors.fill: parent
+                            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root._lastPlayed) root.recentFileClicked(root._lastPlayed.path)
                         }
-                    }
-
-                    MouseArea {
-                        id: clMouse; anchors.fill: parent
-                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: if (root._lastPlayed) root.recentFileClicked(root._lastPlayed.path)
                     }
                 }
             }
@@ -251,65 +289,76 @@ Item {
                 Repeater {
                     model: root._olderRecents
 
-                    Rectangle {
+                    Item {
                         required property var modelData
                         required property int index
-                        width: recentSection.width; height: 50; radius: 12
-                        color: rMA.containsMouse ? colors.surfaceContainerHighest : "transparent"
+                        width: recentSection.width; height: 52
 
-                        Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 8
-                            spacing: 12
+                        Rectangle {
+                            anchors.fill: parent; radius: 12
+                            color: "transparent"
+                            scale: rMA.containsMouse ? 1.015 : 1.0
+                            transformOrigin: Item.Center
 
-                            Rectangle {
-                                width: 36; height: 36; radius: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: rThumb.visible ? "transparent" : colors.surfaceContainerHighest
-                                clip: true; layer.enabled: rThumb.visible
-
-                                Image {
-                                    id: rThumb; anchors.fill: parent
-                                    source: "image://thumbnail/" + encodeURIComponent(modelData.path)
-                                    sourceSize: Qt.size(72, 72)
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true; cache: true
-                                    visible: status === Image.Ready && implicitWidth > 1
-                                }
-                                Text {
-                                    anchors.centerIn: parent; text: "\uE405"
-                                    font.family: ChiTheme.iconFamily; font.pixelSize: 16
-                                    color: colors.onSurfaceVariant; opacity: 0.5
-                                    visible: !rThumb.visible
-                                }
+                            Behavior on scale {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                             }
 
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 64; spacing: 1
-                                Text {
-                                    width: parent.width
-                                    text: modelData.name || ""
-                                    font.family: ChiTheme.fontFamily; font.pixelSize: 13
-                                    color: colors.onSurface; elide: Text.ElideRight
-                                }
-                                Text {
-                                    width: parent.width
-                                    text: {
-                                        var f = _folderFromPath(modelData.path)
-                                        var t = _relativeTime(modelData.timestamp)
-                                        return f + (t ? " · " + t : "")
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8; anchors.rightMargin: 8
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 38; height: 38; radius: 9
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: rThumb.visible ? "transparent" : colors.surfaceContainerHighest
+                                    clip: true; layer.enabled: rThumb.visible
+
+                                    Image {
+                                        id: rThumb; anchors.fill: parent
+                                        source: "image://thumbnail/" + encodeURIComponent(modelData.path)
+                                        sourceSize: Qt.size(76, 76)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true; cache: true
+                                        visible: status === Image.Ready && implicitWidth > 1
                                     }
-                                    font.family: ChiTheme.fontFamily; font.pixelSize: 11
-                                    color: colors.onSurfaceVariant; elide: Text.ElideRight
+                                    Text {
+                                        anchors.centerIn: parent; text: "\uE405"
+                                        font.family: ChiTheme.iconFamily; font.pixelSize: 16
+                                        color: colors.onSurfaceVariant; opacity: 0.5
+                                        visible: !rThumb.visible
+                                    }
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 64; spacing: 2
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.name || ""
+                                        font.family: ChiTheme.fontFamily; font.pixelSize: 13
+                                        color: colors.onSurface; elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        text: {
+                                            var _t = root._tick
+                                            var f = _folderFromPath(modelData.path)
+                                            var t = _relativeTime(modelData.timestamp)
+                                            return f + (t ? "  ·  " + t : "")
+                                        }
+                                        font.family: ChiTheme.fontFamily; font.pixelSize: 11
+                                        color: colors.onSurfaceVariant; elide: Text.ElideRight
+                                    }
                                 }
                             }
-                        }
 
-                        MouseArea {
-                            id: rMA; anchors.fill: parent
-                            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.recentFileClicked(modelData.path)
+                            MouseArea {
+                                id: rMA; anchors.fill: parent
+                                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.recentFileClicked(modelData.path)
+                            }
                         }
                     }
                 }
@@ -333,7 +382,6 @@ Item {
 
                     Column {
                         width: (parent.width - 16) / 2; spacing: 8
-
                         Repeater {
                             model: [
                                 { key: "Space", desc: "Play / Pause" },
@@ -349,17 +397,15 @@ Item {
                                     color: colors.surfaceContainerHighest
                                     Text {
                                         id: skLbl; anchors.centerIn: parent
-                                        text: modelData.key
-                                        font.family: ChiTheme.fontFamily
+                                        text: modelData.key; font.family: ChiTheme.fontFamily
                                         font.pixelSize: 11; font.weight: Font.Medium
                                         color: colors.onSurfaceVariant
                                     }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.desc
-                                    font.family: ChiTheme.fontFamily; font.pixelSize: 12
-                                    color: colors.onSurfaceVariant; opacity: 0.8
+                                    text: modelData.desc; font.family: ChiTheme.fontFamily
+                                    font.pixelSize: 12; color: colors.onSurfaceVariant; opacity: 0.8
                                 }
                             }
                         }
@@ -367,7 +413,6 @@ Item {
 
                     Column {
                         width: (parent.width - 16) / 2; spacing: 8
-
                         Repeater {
                             model: [
                                 { key: "M", desc: "Toggle mute" },
@@ -383,17 +428,15 @@ Item {
                                     color: colors.surfaceContainerHighest
                                     Text {
                                         id: skRbl; anchors.centerIn: parent
-                                        text: modelData.key
-                                        font.family: ChiTheme.fontFamily
+                                        text: modelData.key; font.family: ChiTheme.fontFamily
                                         font.pixelSize: 11; font.weight: Font.Medium
                                         color: colors.onSurfaceVariant
                                     }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.desc
-                                    font.family: ChiTheme.fontFamily; font.pixelSize: 12
-                                    color: colors.onSurfaceVariant; opacity: 0.8
+                                    text: modelData.desc; font.family: ChiTheme.fontFamily
+                                    font.pixelSize: 12; color: colors.onSurfaceVariant; opacity: 0.8
                                 }
                             }
                         }
@@ -406,29 +449,23 @@ Item {
 
             Column {
                 width: parent.width; spacing: 8
-
                 Text {
                     text: "Supported Formats"
                     font.family: ChiTheme.fontFamily
                     font.pixelSize: 12; font.weight: Font.Medium
                     color: colors.onSurfaceVariant; leftPadding: 4
                 }
-
                 Flow {
                     width: parent.width; spacing: 6
-
                     Repeater {
                         model: ["MP3", "FLAC", "WAV", "OGG", "M4A", "AAC", "OPUS", "WMA", "AIFF"]
-
                         Rectangle {
                             width: fmtLbl.implicitWidth + 14; height: 24; radius: 6
                             color: colors.surfaceContainerHighest
                             Text {
-                                id: fmtLbl; anchors.centerIn: parent
-                                text: modelData
-                                font.family: ChiTheme.fontFamily
-                                font.pixelSize: 11; font.weight: Font.Medium
-                                color: colors.onSurfaceVariant
+                                id: fmtLbl; anchors.centerIn: parent; text: modelData
+                                font.family: ChiTheme.fontFamily; font.pixelSize: 11
+                                font.weight: Font.Medium; color: colors.onSurfaceVariant
                             }
                         }
                     }
@@ -437,7 +474,6 @@ Item {
 
             // ── Drop hint ───────────────────────────
             Item { width: 1; height: 24 }
-
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
                 Text {
@@ -447,9 +483,8 @@ Item {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "or drop files anywhere"
-                    font.family: ChiTheme.fontFamily; font.pixelSize: 12
-                    color: colors.onSurfaceVariant; opacity: 0.35
+                    text: "or drop files anywhere"; font.family: ChiTheme.fontFamily
+                    font.pixelSize: 12; color: colors.onSurfaceVariant; opacity: 0.35
                 }
             }
         }

@@ -65,6 +65,7 @@ private:
     void addToRecent(const QString &filePath);
     void loadRecentFromSettings();
     void saveRecentToSettings();
+    QString extractArtist(const QString &filePath);
 
     QUrl         m_folder;
     QStringList  m_files;
