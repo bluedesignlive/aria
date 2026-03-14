@@ -15,22 +15,30 @@ ChiApplicationWindow {
     // ── State ───────────────────────────────────────────────
     property bool compactMode: false
     property bool hasFile: folderPlayer.count > 0
-    property bool sidebarOpen: true
+    property bool sidebarOpen: folderPlayer.count > 1
     property var  colors: ChiTheme.colors
     property var  playNextQueue: []
     property int  contextTargetIndex: -1
+
+    readonly property var _modeIcons: ["repeat", "repeat_one", "shuffle", "looks_one"]
+    readonly property var _modeNames: ["Repeat All", "Repeat One", "Shuffle", "Play Once"]
 
     leadingIcon: "view_sidebar"
     onLeadingActionTriggered: sidebarOpen = !sidebarOpen
 
     toolbarActions: [
         QtObject {
-            property string icon: "folder_open"
+            property string icon: "playlist_add"
             property bool enabled: true
             function triggered() { fileDialog.open() }
         },
         QtObject {
-            property string icon: compactMode ? "unfold_more" : "unfold_less"
+            property string icon: _modeIcons[folderPlayer.playMode]
+            property bool enabled: hasFile
+            function triggered() { folderPlayer.playMode = (folderPlayer.playMode + 1) % 4 }
+        },
+        QtObject {
+            property string icon: compactMode ? "smart_display" : "picture_in_picture_alt"
             property bool enabled: hasFile
             function triggered() { compactMode = !compactMode }
         },
@@ -40,6 +48,13 @@ ChiApplicationWindow {
             function triggered() { ChiTheme.toggleDarkMode() }
         }
     ]
+
+    Connections {
+        target: folderPlayer
+        function onCountChanged() {
+            sidebarOpen = folderPlayer.count > 1
+        }
+    }
 
     Component.onCompleted: {
         if (typeof commandLineFiles !== 'undefined' && commandLineFiles.length > 0) {
@@ -58,8 +73,14 @@ ChiApplicationWindow {
             if (playNextQueue.length > 0) {
                 folderPlayer.currentIndex = playNextQueue.shift()
                 playNextQueue = playNextQueue.slice()
-            } else if (folderPlayer.hasNext) {
-                folderPlayer.next()
+            } else {
+                var next = folderPlayer.advance()
+                if (next === -2) {
+                    audio.position = 0
+                    audio.play()
+                } else if (next >= 0) {
+                    folderPlayer.currentIndex = next
+                }
             }
         }
         onMediaLoaded: { waveform.source = source; audio.play() }
@@ -115,6 +136,7 @@ ChiApplicationWindow {
 
                     property bool isCurrent: index === folderPlayer.currentIndex
                     property bool isQueued: playNextQueue.indexOf(index) !== -1
+                    property bool hasArt: thumbImg.status === Image.Ready && thumbImg.implicitWidth > 1
                     property string trackName: {
                         var n = modelData.substring(modelData.lastIndexOf('/') + 1)
                         var d = n.lastIndexOf('.')
@@ -136,35 +158,59 @@ ChiApplicationWindow {
                             spacing: 10
 
                             Rectangle {
-                                width: 36; height: 36; radius: 8
+                                id: thumbContainer
+                                width: 40; height: 40; radius: 10
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: _trackColor(del.trackName)
+                                color: del.hasArt ? "transparent" : colors.surfaceContainerHighest
+                                clip: true
+                                layer.enabled: del.hasArt
+
+                                Image {
+                                    id: thumbImg
+                                    anchors.fill: parent
+                                    source: "image://thumbnail/" + encodeURIComponent(del.modelData)
+                                    sourceSize: Qt.size(80, 80)
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    visible: del.hasArt
+                                }
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: del.trackName.charAt(0).toUpperCase()
-                                    font.pixelSize: 15; font.weight: Font.Medium
-                                    font.family: ChiTheme.fontFamily; color: "#ffffff"
+                                    text: "\uE405"
+                                    font.family: ChiTheme.iconFamily
+                                    font.pixelSize: 20
+                                    color: colors.onSurfaceVariant
+                                    opacity: 0.6
+                                    visible: !del.hasArt
                                 }
 
                                 Rectangle {
-                                    anchors.fill: parent; radius: parent.radius
-                                    color: colors.primary
-                                    opacity: del.isCurrent && audio.playing ? 0.85 : 0
+                                    anchors.fill: parent
+                                    radius: thumbContainer.radius
+                                    color: del.hasArt ? "#000000" : colors.primary
+                                    opacity: del.isCurrent && audio.playing
+                                             ? (del.hasArt ? 0.45 : 0.85) : 0
                                     visible: opacity > 0
                                     Behavior on opacity { NumberAnimation { duration: 150 } }
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "\uE050"
-                                        font.family: ChiTheme.iconFamily
-                                        font.pixelSize: 18; color: colors.onPrimary
-                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uE050"
+                                    font.family: ChiTheme.iconFamily
+                                    font.pixelSize: 18
+                                    color: "#ffffff"
+                                    opacity: del.isCurrent && audio.playing ? 1 : 0
+                                    visible: opacity > 0
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
                                 }
                             }
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 66; spacing: 1
+                                width: parent.width - 70; spacing: 1
                                 Text {
                                     width: parent.width; text: del.trackName
                                     font.family: ChiTheme.fontFamily; font.pixelSize: 13
@@ -238,8 +284,12 @@ ChiApplicationWindow {
 
             DropZone {
                 anchors.fill: parent; visible: !hasFile
+                recentFiles: folderPlayer.recentFiles
                 onFilesDropped: function(urls) { folderPlayer.loadUrls(urls) }
                 onClicked: fileDialog.open()
+                onFolderClicked: folderDialog.open()
+                onRecentFileClicked: function(path) { folderPlayer.loadFilePath(path) }
+                onClearRecentsClicked: folderPlayer.clearRecentFiles()
             }
 
             CompactPlayer {
@@ -281,6 +331,14 @@ ChiApplicationWindow {
                         color: colors.onSurface; elide: Text.ElideMiddle; maximumLineCount: 1
                         width: Math.min(implicitWidth, parent.width)
                         horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: _modeNames[folderPlayer.playMode]
+                        font.family: ChiTheme.fontFamily; font.pixelSize: 11
+                        color: colors.onSurfaceVariant
+                        opacity: 0.7
                     }
 
                     TimeDisplay {
@@ -372,12 +430,5 @@ ChiApplicationWindow {
             playNextQueue.splice(i, 1)
             playNextQueue = playNextQueue.slice()
         }
-    }
-
-    function _trackColor(name) {
-        var hash = 0
-        for (var i = 0; i < name.length; i++)
-            hash = name.charCodeAt(i) + ((hash << 5) - hash)
-        return Qt.hsla(((hash & 0xFFFF) % 360) / 360, 0.45, 0.55, 1.0)
     }
 }

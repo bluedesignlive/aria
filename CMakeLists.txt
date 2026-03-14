@@ -21,6 +21,8 @@ qt_add_executable(aria
     src/waveformgenerator.h
     src/folderplayer.cpp
     src/folderplayer.h
+    src/thumbnailprovider.cpp
+    src/thumbnailprovider.h
 )
 
 qt_add_qml_module(aria

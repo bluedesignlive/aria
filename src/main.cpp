@@ -7,6 +7,7 @@
 #include "audioengine.h"
 #include "waveformgenerator.h"
 #include "folderplayer.h"
+#include "thumbnailprovider.h"
 
 using namespace Qt::StringLiterals;
 
@@ -26,6 +27,8 @@ int main(int argc, char *argv[])
     qmlRegisterType<FolderPlayer>("Aria", 1, 0, "FolderPlayer");
 
     QQmlApplicationEngine engine;
+
+    engine.addImageProvider("thumbnail", new ThumbnailProvider);
 
     QStringList audioFiles;
     const QStringList args = app.arguments();
